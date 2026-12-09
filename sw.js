@@ -1,6 +1,6 @@
 // Guarda os ficheiros da app para abrir depressa e sem rede.
 // Os dados vêm sempre do Apps Script (não são guardados aqui).
-const CACHE = 'movit-stock-v1';
+const CACHE = 'movit-stock-v3';
 const FICHEIROS = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
