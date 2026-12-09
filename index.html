@@ -27,7 +27,7 @@ button,input{font:inherit;color:inherit}
 .top .eu{margin-left:auto;border:0;background:none;color:var(--mut);font-size:13px;font-weight:600;cursor:pointer;padding:8px 0}
 main{max-width:760px;margin:0 auto;padding:18px 16px 110px}
 h1{font-size:26px;line-height:1.1;margin:0;font-weight:800;font-style:italic}
-.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:6px 0 14px}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin:6px 0 14px}.bar .row{flex-wrap:nowrap}
 .btn{min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--card);font-weight:700;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#111}
 .btn.danger{border-color:var(--red);color:var(--red)}
@@ -117,7 +117,7 @@ select{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);
 </section>
 
 <section id="vStock" hidden>
-  <div class="bar"><h1>Stock</h1><button class="btn pri" id="bNovoArt">+ Novo artigo</button></div>
+  <div class="bar"><h1>Stock</h1><div class="row"><button class="btn" id="bSheetsS">Abrir no Sheets</button><button class="btn pri" id="bNovoArt">+ Novo artigo</button></div></div>
   <form class="form" id="fNovoArt" hidden>
     <div><label for="naRef">Referência</label><input id="naRef" required autocomplete="off"></div>
     <div><label for="naDes">Descrição</label><input id="naDes" required autocomplete="off"></div>
@@ -156,6 +156,7 @@ select{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);
   <div class="acoes">
     <button class="btn pri" id="bCopiar">Copiar para Excel</button>
     <button class="btn" id="bEstado"></button>
+    <button class="btn" id="bSheetsQ">Abrir no Sheets</button>
     <button class="btn danger" id="bApagar">Apagar quadro</button>
   </div>
 </section>
@@ -214,7 +215,9 @@ $('fPin').addEventListener('submit',async e=>{e.preventDefault();const v=$('pinI
   try{await api('verPin',[]);$('fPin').hidden=true;arrancar()}catch(x){if(!x.pin)$('pinMsg').textContent=x.message}finally{b.disabled=false}});
 
 let carregado=!!INI.artigos;
-async function carregar(){const d=await bg('getTudo');carregado=true;if(sujo)return;artigos=d.artigos;quadros=d.quadros;mat=d.material;try{localStorage.setItem('movit_cache',JSON.stringify(d))}catch(e){}}
+let SHEET=INI.sheet||null;
+function abrirSheets(gid){if(!SHEET||!SHEET.url){toast('Ainda a carregar… tenta daqui a um segundo.');return}window.open(SHEET.url.replace(/[#?].*$/,'')+(gid?'#gid='+gid:''),'_blank','noopener')}
+async function carregar(){const d=await bg('getTudo');carregado=true;if(d.sheet)SHEET=d.sheet;if(sujo)return;artigos=d.artigos;quadros=d.quadros;mat=d.material;try{localStorage.setItem('movit_cache',JSON.stringify(d))}catch(e){}}
 async function mostrarLista(){
   clearInterval(timer);atual=null;$('vQuadro').hidden=true;$('vStock').hidden=true;$('nav').hidden=false;$('vLista').hidden=false;navOn('q');
   renderLista();renderAlerta();
@@ -318,6 +321,8 @@ $('fArt').addEventListener('submit',async e=>{e.preventDefault();const r=$('aRef
 $('aCanc').onclick=()=>{$('fArt').hidden=true};
 
 $('bVoltar').onclick=mostrarLista;
+$('bSheetsQ').onclick=()=>{const q=atual&&(quadros.find(x=>x.id===atual.id)||atual);abrirSheets(q&&q.folha)};
+$('bSheetsS').onclick=()=>abrirSheets(SHEET&&SHEET.artigos);
 function navOn(v){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='q')mostrarLista();else mostrarStock()});
 let aberto=null;
