@@ -96,6 +96,12 @@ select{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);
   <div class="row"><button class="btn pri" type="submit">Continuar</button></div>
 </form>
 
+<form class="form" id="fPin" hidden>
+  <div><label for="pinIn">PIN da app</label><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" required placeholder="Pede o PIN ao responsável"></div>
+  <p class="sub" id="pinMsg">Só é pedido uma vez neste aparelho.</p>
+  <div class="row"><button class="btn pri" type="submit">Entrar</button></div>
+</form>
+
 <button class="alerta" id="alerta" hidden></button>
 <div class="nav" id="nav" hidden><button class="on" data-v="q">Quadros</button><button data-v="s">Stock</button></div>
 <section id="vLista" hidden>
@@ -169,13 +175,27 @@ async function api(fn,args){
   const url=window.API_URL||'';
   if(!/^https:\/\/script\.google\.com\//.test(url))throw new Error('Falta o endereço da API no ficheiro config.js');
   let r;
-  try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args})})}
+  try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args,pin:lerPin()})})}
   catch(e){throw new Error(navigator.onLine===false?'Sem ligação à internet':'Não foi possível contactar o servidor')}
   let j;try{j=await r.json()}catch(e){throw new Error('Resposta inválida do servidor (confirma a implementação do Apps Script)')}
+  return respostaApi(j);
+}
+function respostaApi(j){
+  if(j.pin){pedirPin(j.error);const e=new Error(j.error||'PIN');e.pin=true;throw e}
   if(!j.ok)throw new Error(j.error||'Erro no servidor');
   return j.data;
 }
-function srv(fn,...a){pend++;$('ocup').style.display='block';return api(fn,a).then(r=>{if(!--pend)$('ocup').style.display='none';return r},e=>{if(!--pend)$('ocup').style.display='none';toast('Erro: '+e.message);throw e})}
+function lerPin(){try{const v=localStorage.getItem('movit_pin');if(v)return v}catch(e){}const m=document.cookie.match(/(?:^|; )movit_pin=([^;]*)/);return m?decodeURIComponent(m[1]):''}
+function gravarPin(v){try{v?localStorage.setItem('movit_pin',v):localStorage.removeItem('movit_pin')}catch(e){}try{document.cookie='movit_pin='+encodeURIComponent(v)+';max-age='+(v?315360000:0)+';path=/;SameSite=None;Secure'}catch(e){}}
+function pedirPin(msg){
+  const tinha=!!lerPin()&&$('fPin').hidden;
+  gravarPin('');try{localStorage.removeItem('movit_cache')}catch(e){}
+  artigos=[];quadros=[];mat={};carregado=false;clearInterval(timer);atual=null;
+  ['nav','vLista','vStock','vQuadro','alerta','fNomeEu'].forEach(i=>$(i).hidden=true);
+  $('pinMsg').textContent=tinha&&msg==='PIN errado'?'O PIN mudou ou está errado. Pede o novo ao responsável.':msg==='PIN errado'?'PIN errado. Tenta outra vez.':'Só é pedido uma vez neste aparelho.';
+  $('fPin').hidden=false;$('pinIn').value='';$('pinIn').focus();
+}
+function srv(fn,...a){pend++;$('ocup').style.display='block';return api(fn,a).then(r=>{if(!--pend)$('ocup').style.display='none';return r},e=>{if(!--pend)$('ocup').style.display='none';if(!e.pin)toast('Erro: '+e.message);throw e})}
 function bg(fn,...a){return api(fn,a)}
 function lerNome(){try{const v=localStorage.getItem('movit_nome');if(v)return v}catch(e){}const m=document.cookie.match(/(?:^|; )movit_nome=([^;]*)/);return m?decodeURIComponent(m[1]):''}
 function gravarNome(v){try{localStorage.setItem('movit_nome',v)}catch(e){}try{document.cookie='movit_nome='+encodeURIComponent(v)+';max-age=315360000;path=/;SameSite=None;Secure'}catch(e){}}
@@ -184,17 +204,21 @@ eu=lerNome();
 function arrancar(){
   $('bEu').textContent=eu?eu+' · mudar':'';
   if(!eu){$('fNomeEu').hidden=false;$('nav').hidden=true;$('vLista').hidden=true;$('vStock').hidden=true;$('vQuadro').hidden=true;$('meuNome').focus();return}
-  $('fNomeEu').hidden=true;mostrarLista();
+  $('fNomeEu').hidden=true;$('fPin').hidden=true;mostrarLista();
 }
 $('fNomeEu').addEventListener('submit',e=>{e.preventDefault();eu=$('meuNome').value.trim();if(!eu)return;gravarNome(eu);arrancar()});
 $('bEu').onclick=()=>{$('meuNome').value=eu;eu='';arrancar()};
+$('fPin').addEventListener('submit',async e=>{e.preventDefault();const v=$('pinIn').value.trim();if(!v)return;
+  gravarPin(v);
+  const b=$('fPin').querySelector('button');b.disabled=true;
+  try{await api('verPin',[]);$('fPin').hidden=true;arrancar()}catch(x){if(!x.pin)$('pinMsg').textContent=x.message}finally{b.disabled=false}});
 
 let carregado=!!INI.artigos;
 async function carregar(){const d=await bg('getTudo');carregado=true;if(sujo)return;artigos=d.artigos;quadros=d.quadros;mat=d.material;try{localStorage.setItem('movit_cache',JSON.stringify(d))}catch(e){}}
 async function mostrarLista(){
   clearInterval(timer);atual=null;$('vQuadro').hidden=true;$('vStock').hidden=true;$('nav').hidden=false;$('vLista').hidden=false;navOn('q');
   renderLista();renderAlerta();
-  try{await carregar();if(!atual){renderLista();renderAlerta()}}catch(e){if(!carregado)$('msgQ').textContent=e.message}
+  try{await carregar();if(!atual){renderLista();renderAlerta()}}catch(e){if(!carregado&&!e.pin)$('msgQ').textContent=e.message}
 }
 function renderLista(){
   const l=quadros.filter(q=>q.estado===filtro).sort((a,b)=>(b.criado||'').localeCompare(a.criado||''));
