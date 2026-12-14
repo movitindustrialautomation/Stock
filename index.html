@@ -151,6 +151,7 @@ select{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);
       <div style="flex:1 1 140px"><label for="naUn">Unidade</label><select id="naUn"><option value="un">Unidades (un)</option><option value="m">Metros (m)</option></select></div>
       <div style="flex:1 1 120px"><label for="naSt">Stock atual</label><input id="naSt" type="number" inputmode="decimal" step="any" min="0" placeholder="Opcional"></div>
       <div style="flex:1 1 120px"><label for="naMin">Stock mínimo</label><input id="naMin" type="number" inputmode="decimal" step="any" min="0" placeholder="Opcional"></div>
+      <div style="flex:1 1 120px"><label for="naPr">Preço unitário (€)</label><input id="naPr" type="number" inputmode="decimal" step="any" min="0" placeholder="Opcional"></div>
     </div>
     <div class="row"><button class="btn pri" type="submit">Criar artigo</button><button class="btn" type="button" id="naCanc">Cancelar</button></div>
   </form>
@@ -173,7 +174,8 @@ select{min-height:44px;width:100%;padding:8px 12px;border:2px solid var(--line);
     <div class="sub">Artigo que não está na lista. Fica guardado na folha Artigos.</div>
     <div><label for="aRef">Referência</label><input id="aRef" required></div>
     <div><label for="aDes">Descrição</label><input id="aDes" required></div>
-    <div><label for="aUn">Unidade</label><select id="aUn"><option value="un">Unidades (un)</option><option value="m">Metros (m)</option></select></div>
+    <div class="row"><div style="flex:1 1 140px"><label for="aUn">Unidade</label><select id="aUn"><option value="un">Unidades (un)</option><option value="m">Metros (m)</option></select></div>
+    <div style="flex:1 1 120px"><label for="aPr">Preço unitário (€)</label><input id="aPr" type="number" inputmode="decimal" step="any" min="0" placeholder="Opcional"></div></div>
     <div class="row"><button class="btn pri" type="submit">Adicionar</button><button class="btn" type="button" id="aCanc">Cancelar</button></div>
   </form>
   <ul id="linhas"></ul>
@@ -334,7 +336,7 @@ async function abrir(id){
   atual=quadros.find(q=>q.id===id);if(!atual)return;
   $('vHome').hidden=true;$('vLista').hidden=true;$('vStock').hidden=true;$('vDocs').hidden=true;$('vDoc').hidden=true;$('nav').hidden=true;$('vQuadro').hidden=false;$('alerta').hidden=true;window.scrollTo(0,0);
   linhas=mat[id]=mat[id]||[];renderCab();renderLinhas();
-  const atualizar=async()=>{if(document.hidden||sujo||!atual)return;try{const l=await bg('getMaterial',atual.id);if(!sujo&&atual&&atual.id===id){linhas=mat[id]=l;renderLinhas()}}catch(e){}};
+  const atualizar=async()=>{if(document.hidden||sujo||!atual)return;try{const l=await bg('getMaterial',atual.id);if(!sujo&&atual&&atual.id===id&&Array.isArray(l)){linhas=mat[id]=l;renderLinhas()}}catch(e){}};
   atualizar();clearInterval(timer);timer=setInterval(atualizar,15000);
 }
 function renderCab(){
@@ -405,7 +407,9 @@ $('busca').addEventListener('keydown',e=>{const bs=[...$('sug').querySelectorAll
   else if(e.key==='Enter'){e.preventDefault();if(bs[sugSel])bs[sugSel].click()}else if(e.key==='Escape')$('sug').hidden=true});
 document.addEventListener('click',e=>{if(!e.target.closest('.add'))$('sug').hidden=true});
 $('fArt').addEventListener('submit',async e=>{e.preventDefault();const r=$('aRef').value.trim(),d=$('aDes').value.trim(),u=$('aUn').value;if(!r||!d)return;
-  $('fArt').hidden=true;$('busca').value='';if(!artigos.some(a=>a[0]===r))artigos.push([r,d,u,null]);adicionar(r,d,u);bg('novoArtigo',r,d,u).catch(()=>{})});
+  const pv=String($('aPr').value).trim(),pr=pv===''?null:parseFloat(pv.replace(',','.'));const p=pr==null||isNaN(pr)||pr<0?null:pr;
+  $('fArt').hidden=true;$('aPr').value='';$('busca').value='';if(!artigos.some(a=>a[0]===r))artigos.push([r,d,u,null,null,p]);
+  try{await srv('novoArtigo',r,d,u,p)}catch(x){}adicionar(r,d,u)});
 $('aCanc').onclick=()=>{$('fArt').hidden=true};
 
 $('bVoltar').onclick=mostrarLista;
@@ -470,7 +474,7 @@ $('fNovoArt').addEventListener('submit',async e=>{
   if(artigos.some(a=>a[0].toLowerCase()===r.toLowerCase())){toast('Já existe um artigo com a referência '+r+'.');return}
   const num=id=>{const v=String($(id).value).trim();if(v==='')return null;const n=parseFloat(v.replace(',','.'));return isNaN(n)||n<0?null:n};
   const b=$('fNovoArt').querySelector('button[type=submit]');b.disabled=true;
-  try{artigos=await srv('criarArtigo',r,d,$('naUn').value,num('naSt'),num('naMin'),eu);
+  try{artigos=await srv('criarArtigo',r,d,$('naUn').value,num('naSt'),num('naMin'),eu,num('naPr'));
     $('fNovoArt').reset();delete $('naUn').dataset.mexido;$('fNovoArt').hidden=true;$('bStock').value=r;renderStock();toast('Artigo '+r+' criado')}
   catch(x){}finally{b.disabled=false}
 });
